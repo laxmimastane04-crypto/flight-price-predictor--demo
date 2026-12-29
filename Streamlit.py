@@ -1,82 +1,93 @@
 
-import streamlit as st
-import requests
+from pathlib import Path
 
-# API URL
-API_URL = "http://127.0.0.1:8000"
+import pandas as pd
+import joblib
 
-st.set_page_config(
-    page_title="Flight Price Predictor",
-    page_icon="✈️"
-)
+from sklearn.model_selection import train_test_split
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, r2_score
 
-st.title("✈️ Flight Price Predictor")
-st.write("Predict your flight ticket price using Machine Learning.")
+# Project folder
+BASE_DIR = Path(__file__).resolve().parent
 
-airlines = [
-    "SpiceJet", "AirAsia", "Vistara",
-    "GO_FIRST", "Indigo", "Air_India"
+# Load dataset
+data = pd.read_csv(BASE_DIR / "Clean_Dataset.csv")
+
+# Select features
+features = [
+    "airline",
+    "source_city",
+    "destination_city",
+    "class",
+    "duration",
+    "days_left"
 ]
 
-cities = [
-    "Delhi", "Mumbai", "Bangalore",
-    "Kolkata", "Hyderabad", "Chennai"
+X = data[features]
+y = data["price"]
+
+categorical = [
+    "airline",
+    "source_city",
+    "destination_city",
+    "class"
 ]
 
-airline = st.selectbox("Select Airline", airlines)
+numerical = ["duration", "days_left"]
 
-source_city = st.selectbox("Source City", cities)
+# Preprocessing
+preprocessor = ColumnTransformer([
+    ("cat", Pipeline([
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore"))
+    ]), categorical),
 
-destination_options = [
-    city for city in cities if city != source_city
-]
+    ("num", SimpleImputer(strategy="median"), numerical)
+])
 
-destination_city = st.selectbox(
-    "Destination City", destination_options
+# Smaller Random Forest model
+model = Pipeline([
+    ("preprocessor", preprocessor),
+    ("regressor", RandomForestRegressor(
+        n_estimators=40,
+        max_depth=16,
+        min_samples_leaf=5,
+        max_leaf_nodes=1000,
+        max_features=0.8,
+        random_state=42,
+        n_jobs=-1
+    ))
+])
+
+# Split dataset
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
 )
 
-cabin_class = st.selectbox(
-    "Cabin Class", ["Economy", "Business"]
-)
+# Train
+print("Training started...")
 
-duration = st.number_input(
-    "Flight Duration (Hours)",
-    min_value=0.1,
-    value=2.5
-)
+model.fit(X_train, y_train)
 
-days_left = st.number_input(
-    "Days Left", min_value=1, value=15
-)
+# Evaluate
+predictions = model.predict(X_test)
 
-if st.button("Predict Flight Price"):
+print("\nModel Training Completed!")
+print("Mean Absolute Error:", mean_absolute_error(y_test, predictions))
+print("R2 Score:", r2_score(y_test, predictions))
 
-    data = {
-        "airline": airline,
-        "source_city": source_city,
-        "destination_city": destination_city,
-        "cabin_class": cabin_class,
-        "duration": duration,
-        "days_left": days_left
-    }
+# Save compressed model
+model_path = BASE_DIR / "model.joblib"
 
-    try:
-        response = requests.post(
-            API_URL + "/predict",
-            json=data,
-            timeout=30
-        )
+joblib.dump(model, model_path, compress=3)
 
-        response.raise_for_status()
+# Display file size
+size_mb = model_path.stat().st_size / (1024 * 1024)
 
-        result = response.json()
-
-        st.success("Prediction Successful!")
-
-        st.metric(
-            "Estimated Flight Price",
-            f"₹{result['predicted_price']:,.2f}"
-        )
-
-    except requests.RequestException as error:
-        st.error("API connection failed. Please start FastAPI.")
+print("\nModel saved successfully!")
+print(f"Model size: {size_mb:.2f} MB")

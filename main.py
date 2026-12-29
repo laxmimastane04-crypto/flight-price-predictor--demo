@@ -11,10 +11,12 @@ from pydantic import BaseModel, Field
 
 MODEL_PATH = Path(__file__).with_name("model.joblib")
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.model = joblib.load(MODEL_PATH)
     yield
+
 
 app = FastAPI(
     title="Flight Price Predictor",
@@ -31,6 +33,7 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
+
 class FlightData(BaseModel):
     airline: str
     source_city: str
@@ -39,9 +42,11 @@ class FlightData(BaseModel):
     duration: float = Field(gt=0)
     days_left: int = Field(ge=1)
 
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
 
 @app.post("/predict")
 def predict(data: FlightData):

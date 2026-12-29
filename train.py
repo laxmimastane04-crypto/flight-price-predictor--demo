@@ -1,4 +1,6 @@
 
+from pathlib import Path
+
 import pandas as pd
 import joblib
 
@@ -10,8 +12,11 @@ from sklearn.impute import SimpleImputer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
 
+# Project folder
+BASE_DIR = Path(__file__).resolve().parent
+
 # Load dataset
-data = pd.read_csv("Clean_Dataset.csv")
+data = pd.read_csv(BASE_DIR / "Clean_Dataset.csv")
 
 # Select features
 features = [
@@ -26,7 +31,6 @@ features = [
 X = data[features]
 y = data["price"]
 
-# Separate categorical and numerical columns
 categorical = [
     "airline",
     "source_city",
@@ -46,11 +50,15 @@ preprocessor = ColumnTransformer([
     ("num", SimpleImputer(strategy="median"), numerical)
 ])
 
-# Create pipeline
+# Smaller Random Forest model
 model = Pipeline([
     ("preprocessor", preprocessor),
     ("regressor", RandomForestRegressor(
-        n_estimators=100,
+        n_estimators=40,
+        max_depth=16,
+        min_samples_leaf=5,
+        max_leaf_nodes=1000,
+        max_features=0.8,
         random_state=42,
         n_jobs=-1
     ))
@@ -61,17 +69,25 @@ X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42
 )
 
-# Train model
+# Train
+print("Training started...")
+
 model.fit(X_train, y_train)
 
-# Evaluate model
+# Evaluate
 predictions = model.predict(X_test)
 
-print("Model Training Completed!")
+print("\nModel Training Completed!")
 print("Mean Absolute Error:", mean_absolute_error(y_test, predictions))
 print("R2 Score:", r2_score(y_test, predictions))
 
-# Save model
-joblib.dump(model, "model.joblib")
+# Save compressed model
+model_path = BASE_DIR / "model.joblib"
 
-print("Model saved successfully!")
+joblib.dump(model, model_path, compress=3)
+
+# Display file size
+size_mb = model_path.stat().st_size / (1024 * 1024)
+
+print("\nModel saved successfully!")
+print(f"Model size: {size_mb:.2f} MB")
